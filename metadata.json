@@ -1,0 +1,8 @@
+{
+  "name": "Emily Restaurant",
+  "description": "Editorial culinary journal, real-time guest concierge chat, self-managed member accounts, and Cloud Firestore leads dashboard for Emily Restaurant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

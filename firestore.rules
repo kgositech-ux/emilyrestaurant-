@@ -1,0 +1,310 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core security primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'howardmagan33@gmail.com' ||
+        request.auth.token.email == 'kgositech@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidPlatform(val) {
+      return val in ['Instagram', 'Facebook', 'TikTok', 'X', 'YouTube', 'Google Search', 'Direct'];
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 5 && val.size() <= 254 && val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    // Entity validation blueprints
+    function isValidUserAccount(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'phone', 'photoURL',
+          'preferredPlatform', 'dietaryNotes', 'newsletterOptIn',
+          'role', 'joinedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'phone', 'photoURL',
+          'preferredPlatform', 'dietaryNotes', 'newsletterOptIn',
+          'role', 'joinedAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        isValidEmail(data.email) &&
+        data.phone is string && data.phone.size() <= 30 &&
+        data.photoURL is string && data.photoURL.size() <= 500 &&
+        data.preferredPlatform is string && isValidPlatform(data.preferredPlatform) &&
+        data.dietaryNotes is string && data.dietaryNotes.size() <= 300 &&
+        data.newsletterOptIn is bool &&
+        data.role in ['member', 'admin'] &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll([
+          'name', 'phone', 'email', 'socialPlatform', 'status',
+          'notes', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'phone', 'email', 'socialPlatform', 'status',
+          'notes', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 30 &&
+        data.phone.matches('^[+0-9()\\-\\s]{5,30}$') &&
+        isValidEmail(data.email) &&
+        data.socialPlatform is string && isValidPlatform(data.socialPlatform) &&
+        data.status in ['New', 'Contacted', 'Qualified', 'Booked'] &&
+        data.notes is string && data.notes.size() <= 500 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBlogPost(data) {
+      return data.keys().hasAll([
+          'title', 'slug', 'category', 'excerpt', 'content',
+          'coverImage', 'authorName', 'authorUid', 'readTimeMinutes',
+          'featured', 'published', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'slug', 'category', 'excerpt', 'content',
+          'coverImage', 'authorName', 'authorUid', 'readTimeMinutes',
+          'featured', 'published', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+        data.slug is string && data.slug.size() >= 3 && data.slug.size() <= 120 &&
+        data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.category in ['Seasonal Menu', 'Chef\'s Notes', 'Wine & Cellar', 'Private Events', 'Bakery'] &&
+        data.excerpt is string && data.excerpt.size() >= 10 && data.excerpt.size() <= 400 &&
+        data.content is string && data.content.size() >= 20 && data.content.size() <= 12000 &&
+        data.coverImage is string && data.coverImage.size() <= 500 &&
+        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100 &&
+        isValidId(data.authorUid) &&
+        data.readTimeMinutes is number && data.readTimeMinutes >= 1 && data.readTimeMinutes <= 60 &&
+        data.featured is bool &&
+        data.published is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChatThread(data) {
+      return data.keys().hasAll([
+          'userUid', 'userName', 'userEmail', 'subject',
+          'lastMessage', 'status', 'unreadByAdmin', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userUid', 'userName', 'userEmail', 'subject',
+          'lastMessage', 'status', 'unreadByAdmin', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userUid) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+        isValidEmail(data.userEmail) &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160 &&
+        data.lastMessage is string && data.lastMessage.size() <= 500 &&
+        data.status in ['Open', 'Resolved'] &&
+        data.unreadByAdmin is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['senderUid', 'senderName', 'senderRole', 'body', 'createdAt']) &&
+        data.keys().hasOnly(['senderUid', 'senderName', 'senderRole', 'body', 'createdAt']) &&
+        isValidId(data.senderUid) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 120 &&
+        data.senderRole in ['guest', 'admin'] &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['email', 'grantedAt']) &&
+        data.keys().hasOnly(['email', 'grantedAt']) &&
+        isValidEmail(data.email) &&
+        data.grantedAt is timestamp;
+    }
+
+    // Users collection (PII isolated to owner and admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        userId == request.auth.uid &&
+        incoming().joinedAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().role == 'member');
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().joinedAt == existing().joinedAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'phone', 'photoURL', 'preferredPlatform',
+              'dietaryNotes', 'newsletterOptIn', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Leads collection (PII isolated to creator and admin)
+    match /leads/{leadId} {
+      allow get: if isValidId(leadId) && isSignedIn() && (existing().createdByUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.createdByUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(leadId) &&
+        isValidLead(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().status == 'New');
+      allow update: if isVerifiedUser() &&
+        isValidId(leadId) &&
+        isValidLead(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().createdByUid == request.auth.uid &&
+            existing().status != 'Booked' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'phone', 'email', 'socialPlatform', 'notes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(leadId) && isAdmin();
+    }
+
+    // Blog posts collection (publicly readable when published, admin-managed)
+    match /blogPosts/{postId} {
+      allow get: if isValidId(postId) && (isAdmin() || (resource != null && existing().published == true));
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isValidId(postId) &&
+        isAdmin() &&
+        isValidBlogPost(incoming()) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(postId) &&
+        isAdmin() &&
+        isValidBlogPost(incoming()) &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(postId) && isAdmin();
+    }
+
+    // Live chat threads and messages (Master Gate subcollection isolation)
+    match /chatThreads/{threadId} {
+      allow get: if isValidId(threadId) && isSignedIn() && (existing().userUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userUid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(threadId) &&
+        isValidChatThread(incoming()) &&
+        incoming().userUid == request.auth.uid &&
+        incoming().status == 'Open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(threadId) &&
+        isValidChatThread(incoming()) &&
+        incoming().userUid == existing().userUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().userUid == request.auth.uid &&
+            existing().status != 'Resolved' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'userName', 'subject', 'lastMessage', 'unreadByAdmin', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(threadId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(threadId) && isValidId(messageId) && isSignedIn() && (
+          get(/databases/$(database)/documents/chatThreads/$(threadId)).data.userUid == request.auth.uid ||
+          isAdmin()
+        );
+        allow list: if isValidId(threadId) && isSignedIn() && (
+          get(/databases/$(database)/documents/chatThreads/$(threadId)).data.userUid == request.auth.uid ||
+          isAdmin()
+        );
+        allow create: if isVerifiedUser() &&
+          isValidId(threadId) &&
+          isValidId(messageId) &&
+          isValidChatMessage(incoming()) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/chatThreads/$(threadId)) &&
+          (
+            isAdmin() ||
+            (
+              get(/databases/$(database)/documents/chatThreads/$(threadId)).data.userUid == request.auth.uid &&
+              get(/databases/$(database)/documents/chatThreads/$(threadId)).data.status != 'Resolved' &&
+              incoming().senderRole == 'guest'
+            )
+          );
+        allow update, delete: if isValidId(threadId) && isValidId(messageId) && isAdmin();
+      }
+    }
+
+    // Admin registry
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isSignedIn() && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(adminUid) &&
+        isAdmin() &&
+        isValidAdminRecord(incoming()) &&
+        incoming().grantedAt == request.time;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+  }
+}
